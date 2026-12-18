@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Wall-Based Floor Plan & Multi-AC Planner (feet)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--line:#dde2ea;--accent:#1769e0;--text:#1d2633;--muted:#6b7686;--danger:#d64545;--ok:#0a8f5a;--warn:#d68910}
+*{box-sizing:border-box}
+body{margin:0;font-family:Segoe UI,Roboto,Arial,sans-serif;background:#f4f6f9;color:var(--text);font-size:13px}
+header{background:#12243d;color:#fff;padding:10px 16px}
+header h1{font-size:17px;margin:0;display:inline}
+header span{color:#9fb3cf;margin-left:12px;font-size:12px}
+#app{display:grid;grid-template-columns:250px 1fr 350px;gap:10px;padding:10px;height:calc(100vh - 42px)}
+aside,main{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px;overflow:auto}
+main{display:flex;flex-direction:column;padding:8px}
+h3{margin:6px 0 8px;font-size:14px;border-bottom:1px solid var(--line);padding-bottom:5px}
+label{display:block;margin:6px 0;color:var(--muted);font-size:12px}
+label input,label select{display:block;width:100%;margin-top:3px;padding:5px;border:1px solid var(--line);border-radius:5px;font-size:13px;color:var(--text)}
+label input[type=range]{padding:0}
+label.chk{display:flex;gap:6px;align-items:center;color:var(--text)}
+label.chk input{width:auto;margin:0}
+.row{display:flex;gap:8px}.row label{flex:1}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}
+button{padding:7px;border:1px solid var(--line);background:#f7f9fc;border-radius:6px;cursor:pointer;font-size:12.5px}
+button:hover{border-color:var(--accent)}
+button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.danger{background:var(--danger);color:#fff;width:100%;margin-top:8px;border-color:var(--danger)}
+button.wide{width:100%;margin-top:6px}
+#hint{padding:7px 10px;background:#eef4ff;border-radius:6px;margin-bottom:6px;color:#244a85;min-height:32px}
+#wrap{flex:1;overflow:hidden;border:1px solid var(--line);border-radius:6px;position:relative}
+canvas{display:block;cursor:crosshair}
+.card{border:1px solid var(--line);border-radius:7px;padding:9px;margin-bottom:9px}
+.card h4{margin:0 0 5px;font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.big{font-size:16px;font-weight:700;color:var(--accent)}
+.total{background:#12243d;color:#fff;border-radius:7px;padding:10px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+td{padding:2px 0;border-bottom:1px dashed #eee}td:last-child{text-align:right}
+summary{cursor:pointer;color:var(--accent);margin-top:5px}
+.note{font-size:11px;color:var(--muted);line-height:1.45}
+.iss{font-size:11.5px;line-height:1.4;margin:3px 0;padding-left:2px}
+.iss.err{color:#b32d2d}.iss.warn{color:#a86507}.iss.info{color:#4a5a6e}
+.sug{background:#fff8e6;border-radius:5px;padding:6px;font-size:12px;margin-top:6px}
+.info{background:#f3f6fa;padding:6px;border-radius:5px;font-size:12px;margin:6px 0}
+.badge{padding:2px 8px;border-radius:10px;font-size:11px;color:#fff;white-space:nowrap}
+.b-ok{background:var(--ok)}.b-review{background:var(--warn)}.b-fail{background:var(--danger)}
+.bar{height:7px;background:#eef1f5;border-radius:4px;overflow:hidden;margin:2px 0 6px}.bar>i{display:block;height:100%}
+.unit{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:5px;padding:5px 6px;margin:4px 0;cursor:pointer;font-size:12px}
+.unit.warn{border-left-color:var(--warn)}.unit.err{border-left-color:var(--danger)}
+.unit:hover{background:#f6f9ff}.unit button{padding:2px 7px}
+.btn2{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+kbd{background:#eef1f5;border:1px solid #ccd3dc;border-radius:3px;padding:0 4px;font-size:11px;color:#333}
+</style>
+</head>
+<body>
+<header><h1>🏠 Floor Plan & Multi-AC Planner</h1><span>Draw walls in feet → rooms auto-detected → place your AC units → setup is checked</span></header>
+<div id="app">
+<aside>
+  <h3>Draw</h3>
+  <div class="tools">
+    <button data-tool="wall">▬ Wall <kbd>W</kbd></button>
+    <button data-tool="rect">▭ Rect Room <kbd>R</kbd></button>
+    <button data-tool="select">↖ Select <kbd>V</kbd></button>
+    <button data-tool="pan">✋ Pan <kbd>H</kbd></button>
+    <button data-tool="window">🪟 Window <kbd>N</kbd></button>
+    <button data-tool="door">🚪 Door <kbd>D</kbd></button>
+    <button data-tool="arch">⌒ Arch <kbd>A</kbd></button>
+    <button id="bFit">⤢ Fit view</button>
+    <button data-tool="acwall" style="grid-column:span 2">❄ AC unit – add / move <kbd>C</kbd></button>
+  </div>
+  <div class="tools">
+    <button id="bUndo">↶ Undo</button><button id="bRedo">↷ Redo</button>
+    <button id="bExample">★ Example</button><button id="bClear">🗑 Clear</button>
+    <button id="bSave">💾 Save JSON</button><button id="bLoad">📂 Load JSON</button>
+    <button id="bPng">⬇ PNG</button><input type="file" id="fileIn" accept=".json" style="display:none">
+  </div>
+  <h3>New AC unit (❄ tool)</h3>
+  <div class="row">
+    <label>Type<select id="gNewType"></select></label>
+    <label>Capacity<select id="gNewCap"></select></label>
+  </div>
+  <label class="chk"><input id="gCov" type="checkbox" checked> Show air-coverage gaps</label>
+  <h3>Drawing settings</h3>
+  <div class="row">
+    <label>Snap grid<select id="gGrid"><option value="0.0833333">1"</option><option value="0.25" selected>3"</option><option value="0.5">6"</option><option value="1">1'</option></select></label>
+    <label>Wall thick (in)<input id="gThick" type="number" value="9" step="0.5"></label>
+  </div>
+  <label class="chk"><input id="gDims" type="checkbox" checked> Show wall dimensions</label>
+  <h3>Project inputs</h3>
+  <label>Default ceiling height (ft)<input id="gHeight" type="number" step="0.5" value="10"></label>
+  <label>Climate (outdoor design temp)
+    <select id="gClimate"><option value="8">Mild (~90°F / 32°C)</option><option value="12">Warm (~97°F / 36°C)</option>
+    <option value="16" selected>Hot (~104°F / 40°C)</option><option value="20">Very hot (~111°F+ / 44°C+)</option></select></label>
+  <label>Humidity<select id="gHumid"><option value="0.2">Dry</option><option value="0.5" selected>Moderate</option><option value="0.9">Humid / Coastal</option></select></label>
+  <div class="row">
+    <label>North (° clockwise from ↑)<input id="gNorth" type="number" value="0" step="15"></label>
+    <label>Hemisphere<select id="gHemi"><option value="N">Northern</option><option value="S">Southern</option></select></label>
+  </div>
+  <label>Wall construction<select id="gWall"><option value="2.0">9" brick (plastered)</option><option value="3.2">4.5" brick</option><option value="2.4">Concrete block</option><option value="0.5">Insulated wall</option></select></label>
+  <label>Roof (top-floor rooms)<select id="gRoof"><option value="rcc">RCC slab</option><option value="rccIns">RCC + insulation</option><option value="metal">Metal sheet</option><option value="metalIns">Insulated metal</option></select></label>
+  <label>Glass<select id="gGlass"><option value="single">Single clear</option><option value="tinted">Single tinted</option><option value="double">Double glazed</option><option value="lowe">Double low-E</option></select></label>
+  <label>Window shading<select id="gShade"><option value="1">None</option><option value="0.65" selected>Curtains / blinds</option><option value="0.35">External shade / chajja</option></select></label>
+  <div class="row">
+    <label>Air changes/hr<input id="gAch" type="number" step="0.1" value="0.7"></label>
+    <label>Safety %<input id="gSafety" type="number" value="10"></label>
+  </div>
+  <label>Max capacity per unit (for recommendation)<select id="gMaxU"><option value="1.5">1.5 TR wall split</option><option value="2" selected>2.0 TR wall split</option><option value="3">3.0 TR cassette</option><option value="5">5.0 TR ducted</option></select></label>
+</aside>
+
+<main>
+  <div id="hint"></div>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+</main>
+
+<aside>
+  <div id="props"></div>
+  <h3 style="margin-top:12px">Results & setup check</h3>
+  <div id="results"></div>
+  <p class="note">⚠ Simplified CLTD-style estimate and rule-of-thumb throw data for early planning. Actual throw and capacity vary by manufacturer. Verify with a qualified HVAC engineer (ASHRAE / Manual J / Carrier HAP) and confirm unit locations on site (drain, outdoor unit access, pipe length).</p>
+</aside>
+</div>
+
+<script>
+/* ================= CONSTANTS ================= */
+const FT=0.3048, SQFT=0.092903, W_TR=3517, WIN_H=4, DOOR_H=7;
+const TYPES={
+ living:{label:'Living / Drawing Hall',cond:true,occ:4,equip:300,light:1.0,color:'#e3efff'},
+ bedroom:{label:'Bedroom',cond:true,occ:2,equip:150,light:0.8,color:'#e9f7ec'},
+ dining:{label:'Dining',cond:true,occ:4,equip:100,light:1.0,color:'#f3ecff'},
+ office:{label:'Office / Study',cond:true,occ:2,equip:400,light:1.1,color:'#e6f6f8'},
+ conference:{label:'Conference',cond:true,occ:8,equip:300,light:1.1,color:'#fdf5d8'},
+ kitchen:{label:'Kitchen',cond:false,occ:1,equip:1500,light:1.0,color:'#fff0e0'},
+ bath:{label:'Bathroom / Toilet',cond:false,occ:0,equip:0,light:0.6,color:'#eef1f4'},
+ store:{label:'Store / Utility',cond:false,occ:0,equip:0,light:0.5,color:'#f1f1f1'},
+ corridor:{label:'Corridor / Lobby',cond:false,occ:0,equip:0,light:0.6,color:'#f6f6f2'},
+ balcony:{label:'Balcony / Open',cond:false,occ:0,equip:0,light:0,color:'#eef7ee'}
+};
+const ROOF={rcc:{u:3.0,sol:18},rccIns:{u:0.8,sol:18},metal:{u:5.5,sol:25},metalIns:{u:0.6,sol:25}};
+const GLASS={single:{u:5.8,sc:0.85},tinted:{u:5.8,sc:0.55},double:{u:2.8,sc:0.75},lowe:{u:1.8,sc:0.4}};
+const SHGF={N:110,NE:330,E:500,SE:420,S:250,SW:480,W:550,NW:350};
+const WALL_SOL={N:2,NE:4,E:6,SE:6,S:5,SW:7,W:8,NW:5};
+const DIR8=['N','NE','E','SE','S','SW','W','NW'];
+const DIRNAME={N:'North',NE:'North-East',E:'East',SE:'South-East',S:'South',SW:'South-West',W:'West',NW:'North-West'};
+const SWAP_S={N:'S',S:'N',NE:'SE',SE:'NE',NW:'SW',SW:'NW',E:'E',W:'W'};
+const SIZES=[0.75,1,1.5,2,2.5,3,4,5];
+const DEF_W={window:4,door:3,arch:5};
+const LEADS={auto:'Auto / Outdoor',outdoor:'Outdoor',kitchen:'Kitchen',unconditioned:'Unconditioned area',conditioned:'AC area'};
+/* AC unit types: max TR, available sizes, half-angle of air cone (deg) */
+const AC_TYPES={
+ split:{label:'Wall split',max:2.5,sizes:[0.75,1,1.5,2,2.5],ang:50},
+ window:{label:'Window AC',max:2,sizes:[0.75,1,1.5,2],ang:40},
+ tower:{label:'Tower / floor-standing',max:4,sizes:[2,3,4],ang:35},
+ cassette:{label:'Ceiling cassette',max:4,sizes:[1.5,2,3,4],ang:180},
+ ducted:{label:'Ducted (grille)',max:15,sizes:[1.5,2,3,4,5,7.5,10],ang:60}};
+const throwFt=(t,c)=>({split:20+6*c,window:16+4*c,tower:32+4*c,cassette:9+2.5*c,ducted:28+3*c})[t];   // rated throw (ft); cassette = radius
+const widthFt=(t,c)=>t==='split'?(c<=1?2.7:c<=1.5?3.2:3.6):({window:2.2,tower:1.8,cassette:2,ducted:3})[t];
+const ST_COL={ok:'#0a8f5a',info:'#0a8f5a',warn:'#d68910',err:'#d64545'};
+const ST_FILL={ok:'rgba(10,143,90,0.11)',info:'rgba(10,143,90,0.11)',warn:'rgba(214,137,16,0.12)',err:'rgba(214,69,69,0.12)'};
+
+/* ================= STATE ================= */
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d'), $=id=>document.getElementById(id);
+let walls=[], openings=[], rooms=[], graph={V:[],hf:{}}, results=new Map();
+let view={s:22,ox:60,oy:60}, tool='wall', sel=null, chain=null, lastSnap=null, typed='', shiftDown=false, spaceDown=false, drag=null;
+let undoStack=[], redoStack=[], nid=1, roomNo=1;
+
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>Math.round(n).toLocaleString();
+function fmtFt(ft){const ti=Math.round(Math.abs(ft)*12),f=Math.floor(ti/12),i=ti-f*12;return `${f}'-${i}"`;}
+function parseFeet(s){
+ s=String(s).trim().replace(/[′’]/g,"'").replace(/[″”]/g,'"'); if(!s)return NaN; let m;
+ if((m=s.match(/^(\d*\.?\d+)\s*'\s*-?\s*(?:(\d*\.?\d+)\s*"?)?$/)))return +m[1]+(m[2]?+m[2]/12:0);
+ if((m=s.match(/^(\d*\.?\d+)\s*"$/)))return +m[1]/12;
+ if((m=s.match(/^(\d*\.?\d+)\s+(\d*\.?\d+)$/)))return +m[1]+ +m[2]/12;
+ if((m=s.match(/^(\d*\.?\d+)$/)))return +m[1];
+ return NaN;}
+function G(){return{grid:+$('gGrid').value,thick:+$('gThick').value||9,dims:$('gDims').checked,height:+$('gHeight').value||10,
+ climate:+$('gClimate').value,humid:+$('gHumid').value,north:+$('gNorth').value||0,hemi:$('gHemi').value,wallU:+$('gWall').value,
+ roof:$('gRoof').value,glass:$('gGlass').value,shade:+$('gShade').value,ach:+$('gAch').value,safety:(+$('gSafety').value)/100,
+ maxU:+$('gMaxU').value,cov:$('gCov').checked};}
+const capOpts=(type,cur)=>AC_TYPES[type].sizes.map(s=>`<option value="${s}" ${+cur===s?'selected':''}>${s} TR</option>`).join('');
+const typeOpts=cur=>Object.entries(AC_TYPES).map(([k,v])=>`<option value="${k}" ${cur===k?'selected':''}>${v.label}</option>`).join('');
+const nearestSize=(type,c)=>AC_TYPES[type].sizes.reduce((a,b)=>Math.abs(b-c)<Math.abs(a-c)?b:a);
+const typeForSize=c=>c<=2.5?'split':c<=4?'cassette':'ducted';
+
+/* ================= GEOMETRY HELPERS ================= */
+const sx=x=>x*view.s+view.ox, sy=y=>y*view.s+view.oy;
+function toWorld(ev){const b=cv.getBoundingClientRect();return{x:(ev.clientX-b.left-view.ox)/view.s,y:(ev.clientY-b.top-view.oy)/view.s};}
+function distSeg(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy;let t=L2?((p.x-a.x)*dx+(p.y-a.y)*dy)/L2:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p.x-a.x-dx*t,p.y-a.y-dy*t);}
+function pip(p,poly){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],b=poly[j];
+ if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)c=!c;}return c;}
+const wlen=w=>Math.hypot(w.x2-w.x1,w.y2-w.y1);
+function endsAt(x,y,ex){const out=[];for(const w of walls){if(ex&&ex.has(w))continue;
+ if(Math.hypot(w.x1-x,w.y1-y)<0.02)out.push({w,k:1});if(Math.hypot(w.x2-x,w.y2-y)<0.02)out.push({w,k:2});}return out;}
+function opGeom(o){const w=walls.find(x=>x.id===o.wallId);if(!w)return null;const L=wlen(w);if(L<1e-6)return null;
+ const ux=(w.x2-w.x1)/L,uy=(w.y2-w.y1)/L;return{w,L,ux,uy,cx:w.x1+ux*o.t,cy:w.y1+uy*o.t};}
+function wallOfSeg(P,Q){let best=null,bl=1e9;
+ for(const w of walls){const a={x:w.x1,y:w.y1},b={x:w.x2,y:w.y2};
+  if(distSeg(P,a,b)<0.05&&distSeg(Q,a,b)<0.05){const L=wlen(w);if(L<bl){bl=L;best=w;}}}
+ return best?best.id:null;}
+function labelPoint(poly){let a=1e9,b=1e9,c=-1e9,d=-1e9;poly.forEach(v=>{a=Math.min(a,v.x);b=Math.min(b,v.y);c=Math.max(c,v.x);d=Math.max(d,v.y);});
+ let best=null,bd=-1;const N=20;
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){const p={x:a+(c-a)*(i+0.5)/N,y:b+(d-b)*(j+0.5)/N};if(!pip(p,poly))continue;
+  let m=1e9;for(let k=0;k<poly.length;k++)m=Math.min(m,distSeg(p,poly[k],poly[(k+1)%poly.length]));if(m>bd){bd=m;best=p;}}
+ return best||{x:(a+c)/2,y:(b+d)/2};}
+
+/* ================= ROOM DETECTION ================= */
+function detectRooms(){
+ const V=[];
+ const gv=(x,y)=>{for(let i=0;i<V.length;i++)if(Math.abs(V[i].x-x)<0.02&&Math.abs(V[i].y-y)<0.02)return i;V.push({x,y});return V.length-1;};
+ const adj=[], seen=new Set();
+ for(const w of walls){
+  const dx=w.x2-w.x1,dy=w.y2-w.y1,L2=dx*dx+dy*dy;if(L2<1e-4)continue;
+  const ts=[0,1];
+  for(const o of walls){if(o===w)continue;
+   const ex=o.x2-o.x1,ey=o.y2-o.y1,den=dx*ey-dy*ex;
+   if(Math.abs(den)>1e-9){const qx=o.x1-w.x1,qy=o.y1-w.y1,t=(qx*ey-qy*ex)/den,u=(qx*dy-qy*dx)/den;
+    if(t>-1e-6&&t<1+1e-6&&u>-1e-6&&u<1+1e-6)ts.push(Math.min(1,Math.max(0,t)));}
+   for(const [px,py] of [[o.x1,o.y1],[o.x2,o.y2]]){const t=((px-w.x1)*dx+(py-w.y1)*dy)/L2;
+    if(t>0&&t<1&&Math.hypot(w.x1+dx*t-px,w.y1+dy*t-py)<0.03)ts.push(t);}}
+  ts.sort((a,b)=>a-b);let prev=null;
+  for(const t of ts){const v=gv(w.x1+dx*t,w.y1+dy*t);
+   if(prev!==null&&prev!==v){const k=Math.min(prev,v)+'_'+Math.max(prev,v);
+    if(!seen.has(k)){seen.add(k);(adj[prev]=adj[prev]||[]).push(v);(adj[v]=adj[v]||[]).push(prev);}}
+   prev=v;}}
+ const sorted=[];
+ for(let i=0;i<V.length;i++){const nb=adj[i]||[];
+  sorted[i]=nb.slice().sort((a,b)=>Math.atan2(V[a].y-V[i].y,V[a].x-V[i].x)-Math.atan2(V[b].y-V[i].y,V[b].x-V[i].x));}
+ const hf={}, faces=[];
+ for(let a=0;a<V.length;a++)for(const b of (adj[a]||[])){
+  if(hf[a+'>'+b]!==undefined)continue;
+  const fi=faces.length,hes=[];let u=a,v=b,guard=0;
+  do{hf[u+'>'+v]=fi;hes.push([u,v]);const L=sorted[v],idx=L.indexOf(u),nx=L[(idx-1+L.length)%L.length];u=v;v=nx;}
+  while(!(u===a&&v===b)&&guard++<20000);
+  let A=0;for(const [p,q] of hes)A+=V[p].x*V[q].y-V[q].x*V[p].y;
+  faces.push({hes,area:A/2});}
+ const old=rooms, used=new Set();rooms=[];
+ faces.forEach((f,fi)=>{if(f.area<2)return;
+  const poly=f.hes.map(([p])=>V[p]);
+  let r=old.find(o=>!used.has(o)&&o.label&&pip(o.label,poly));
+  if(!r){const d=TYPES.living;r={name:'Room '+(roomNo++),type:'living',height:'',occ:d.occ,equip:d.equip,light:d.light,cond:true,top:false,openKitchen:false,kitchenW:2500,acUnits:[]};}
+  if(!Array.isArray(r.acUnits))r.acUnits=[];
+  used.add(r);Object.assign(r,{poly,hes:f.hes,area:f.area,fi,label:labelPoint(poly)});rooms.push(r);});
+ graph={V,hf};
+ if(sel&&sel.type==='room'&&!rooms.includes(sel.obj))sel=null;
+ if(sel&&sel.type==='ac'&&(!rooms.includes(sel.room)||!sel.room.acUnits.includes(sel.obj)))sel=null;
+}
+
+/* ================= LOAD CALCULATION ================= */
+const catOf=r=>r.cond?'conditioned':(r.type==='kitchen'?'kitchen':'unconditioned');
+function compassOf(nx,ny,g){const b=((Math.atan2(nx,-ny)*180/Math.PI-g.north)%360+720)%360;return DIR8[Math.round(b/45)%8];}
+const solarKey=(d,g)=>g.hemi==='S'?SWAP_S[d]:d;
+const opAreaM=o=>o.w*FT*(o.kind==='window'?WIN_H:DOOR_H)*FT;
+function openingsOnSeg(P,Q,Lf,dx,dy){
+ return openings.filter(o=>{const q=opGeom(o);if(!q)return false;
+  if(Math.abs(q.ux*dy-q.uy*dx)>0.01)return false;
+  const s=(q.cx-P.x)*dx+(q.cy-P.y)*dy;if(s<-0.01||s>Lf+0.01)return false;
+  return Math.abs((q.cx-P.x)*dy-(q.cy-P.y)*dx)<0.05;});}
+function calcRoom(r,g){
+ const B={walls:0,glass:0,solar:0,doors:0,adjacent:0,roof:0,people:0,lights:0,equip:0,kitchen:0,infil:0};
+ const Hm=(+r.height||g.height)*FT, A=r.area*SQFT, Vol=A*Hm, dT=g.climate, gl=GLASS[g.glass], rf=ROOF[g.roof];
+ const adjT={conditioned:0,unconditioned:dT*0.6,kitchen:dT*0.6+6,outdoor:dT}, notes=[], E=[];
+ for(const [p,q] of r.hes){
+  const P=graph.V[p],Q=graph.V[q],Lf=Math.hypot(Q.x-P.x,Q.y-P.y);if(Lf<0.01)continue;
+  const dx=(Q.x-P.x)/Lf,dy=(Q.y-P.y)/Lf,nx=dy,ny=-dx;
+  const twin=graph.hf[q+'>'+p], stub=twin===r.fi, nb=stub?null:rooms.find(o=>o.fi===twin);
+  const nbCat=nb?catOf(nb):'outdoor', dir=compassOf(nx,ny,g), sk=solarKey(dir,g);
+  const ed={P,Q,Lf,dx,dy,nx,ny,heat:0,ext:!nb,stub,ops:[],dir,wallId:wallOfSeg(P,Q)};E.push(ed);if(stub)continue;
+  const ops=openingsOnSeg(P,Q,Lf,dx,dy);ed.ops=ops;
+  const net=Math.max(0,Lf*FT*Hm-ops.reduce((t,o)=>t+opAreaM(o),0));
+  if(!nb){const qh=g.wallU*net*(dT+WALL_SOL[sk]);B.walls+=qh;ed.heat+=qh*0.3;}
+  else B.adjacent+=g.wallU*net*adjT[nbCat];
+  for(const o of ops){
+   const tc=nb?nbCat:(o.leadsTo==='auto'?'outdoor':o.leadsTo), a=opAreaM(o), dt=adjT[tc];
+   if(o.kind==='window'){
+    if(tc==='outdoor'){const c=gl.u*a*dT,s=a*SHGF[sk]*gl.sc*g.shade;B.glass+=c;B.solar+=s;ed.heat+=c+s;}
+    else B.adjacent+=gl.u*a*dt;
+   }else{
+    const vel=o.kind==='arch'?0.03:0.01, wet=(tc==='outdoor'||tc==='kitchen')?2.5e6*0.006*g.humid:0;
+    let qd=vel*a*1.2*(1005*dt+wet)+(o.kind==='door'?2.5*a*dt:0);
+    if(tc==='kitchen'){if(o.kind==='arch')qd+=0.25*(nb?nb.equip:1500);
+     notes.push(`${o.kind==='arch'?'Open arch':'Door'} to kitchen${nb?' ('+esc(nb.name)+')':''}: +${fmt(qd)} W`);}
+    if(tc==='outdoor')B.doors+=qd;else B.adjacent+=qd;ed.heat+=qd;}}}
+ if(r.top)B.roof=rf.u*A*(dT+rf.sol);
+ B.people=r.occ*(75+55*(0.5+g.humid));
+ B.lights=r.light*r.area; B.equip=+r.equip||0;
+ if(r.openKitchen){B.kitchen=r.kitchenW*0.7;notes.push(`Open kitchen inside room: +${fmt(B.kitchen)} W`);}
+ B.infil=1.2*Vol*g.ach/3600*(1005*dT+2.5e6*0.008*g.humid);
+ const total=Object.values(B).reduce((s,v)=>s+v,0)*(1+g.safety), tr=total/W_TR;
+ const n=Math.max(1,Math.ceil(tr/g.maxU-1e-9)), each=SIZES.find(s=>s>=tr/n-1e-9)||g.maxU;
+ const res={B,total,tr,n,each,notes,E,place:placement(r,E),sqftPerTR:r.area/Math.max(tr,0.01),Hft:(+r.height||g.height)};
+ res.an=r.acUnits.length?analyze(r,res,g):null;
+ return res;}
+
+/* Recommended wall (auto) */
+function placement(r,E){
+ const cands=[];
+ for(const e of E){if(e.stub||e.Lf<2)continue;
+  const mx=-e.nx,my=-e.ny,Mx=(e.P.x+e.Q.x)/2,My=(e.P.y+e.Q.y)/2;
+  let thr=0;for(const v of r.poly)thr=Math.max(thr,(v.x-Mx)*mx+(v.y-My)*my);
+  const free=e.Lf-e.ops.reduce((t,o)=>t+o.w,0);
+  let opp=0;for(const f of E)if(!f.stub&&f.nx*e.nx+f.ny*e.ny<-0.5)opp+=f.heat;
+  const tm=thr*FT;let s=Math.min(tm,8)-(tm>10?(tm-10)*2:0)+opp/300-e.heat/500;
+  if(free<4)s-=10;if(e.ext)s+=0.7;if(e.Lf<3)s-=5;if(e.wallId==null)s-=20;
+  cands.push({score:s,e,thr,opp,free});}
+ if(!cands.length)return null;
+ cands.sort((a,b)=>b.score-a.score);
+ const auto=cands[0],e=auto.e,warn=[];
+ if(auto.thr*FT>10)warn.push('Long throw (>33 ft) – consider a cassette/ducted unit or units on two walls.');
+ const desc=`${DIRNAME[e.dir]} side wall (${fmtFt(e.Lf)} long)${e.ext?', external wall – short piping to outdoor unit':', internal wall – plan piping route'}; air throw ≈ ${fmtFt(auto.thr)}${auto.opp>200?' toward main heat source':''}.`;
+ return{cands,auto,desc,warn};}
+
+/* ================= AC UNIT GEOMETRY & ANALYSIS ================= */
+function geomFromEdge(r,e,f,type,cap,g){
+ const along=f*e.Lf,bx=e.P.x+e.dx*along,by=e.P.y+e.dy*along,mx=-e.nx,my=-e.ny;
+ let thr=0;for(const v of r.poly)thr=Math.max(thr,(v.x-bx)*mx+(v.y-by)*my);
+ const off=type==='cassette'?Math.min(thr/2,10):g.thick/24+0.45;
+ return{e,f,along,bx,by,mx,my,thr,cx:bx+mx*off,cy:by+my*off,type,cap,throw:throwFt(type,cap),wid:widthFt(type,cap)};}
+function unitGeom(r,res,u,g){
+ const w=walls.find(x=>x.id===u.wallId);if(!w)return{u,err:'its wall was deleted – move it to another wall'};
+ const L=wlen(w);if(L<0.01)return{u,err:'wall has zero length'};
+ const ux=(w.x2-w.x1)/L,uy=(w.y2-w.y1)/L,t=Math.max(0,Math.min(L,u.t)),pt={x:w.x1+ux*t,y:w.y1+uy*t};
+ let e=null,bd=1e9;for(const c of res.E){if(c.stub||c.wallId!==u.wallId)continue;const d=distSeg(pt,c.P,c.Q);if(d<bd){bd=d;e=c;}}
+ if(!e)return{u,err:'its wall is not a boundary of this room'};
+ const f=Math.max(0,Math.min(1,((pt.x-e.P.x)*e.dx+(pt.y-e.P.y)*e.dy)/e.Lf));
+ return{...geomFromEdge(r,e,f,u.type,u.cap,g),u};}
+function covers(gm,p){
+ const dx=p.x-gm.cx,dy=p.y-gm.cy,d=Math.hypot(dx,dy);
+ if(gm.type==='cassette')return d<=gm.throw;
+ if(d<3)return true;if(d>gm.throw)return false;
+ return (dx*gm.mx+dy*gm.my)/d>=Math.cos(AC_TYPES[gm.type].ang*Math.PI/180);}
+function analyze(r,res,g){
+ const issues=[],rank={ok:0,info:0,warn:1,err:2};
+ const add=(lvl,msg,gm)=>{issues.push({lvl,msg,unit:gm?gm.idx:0});if(gm&&rank[lvl]>rank[gm.st])gm.st=lvl;};
+ const geoms=r.acUnits.map((u,i)=>{const gm=unitGeom(r,res,u,g);gm.u=u;gm.idx=i+1;gm.st=gm.err?'err':'ok';return gm;});
+ for(const gm of geoms){const u=gm.u,T=AC_TYPES[u.type],tag=`Unit #${gm.idx} (${u.cap} TR ${T.label})`;
+  if(gm.err){add('err',`${tag}: ${gm.err}.`,gm);continue;}
+  if(u.cap>T.max)add('err',`${tag}: ${T.label} is not normally available above ${T.max} TR.`,gm);
+  if(u.type==='window'&&!gm.e.ext)add('err',`${tag}: a window AC must be on an external wall.`,gm);
+  if((u.type==='split'||u.type==='tower')&&!gm.e.ext)add('info',`${tag}: internal wall – refrigerant pipe & drain must be routed through the adjoining room.`,gm);
+  if(u.type!=='cassette'&&gm.thr>gm.throw)add('warn',`${tag}: room depth ${fmtFt(gm.thr)} exceeds its air throw ≈ ${fmtFt(gm.throw)}; far side may stay warm.`,gm);
+  if(u.type!=='cassette'&&(gm.along<gm.wid/2+0.5||gm.along>gm.e.Lf-gm.wid/2-0.5))add('warn',`${tag}: too close to a corner – keep ≥ 6" side clearance.`,gm);
+  if(u.type!=='cassette'&&gm.e.heat>300){let opp=0;for(const f of res.E)if(!f.stub&&f.nx*gm.e.nx+f.ny*gm.e.ny<-0.5)opp+=f.heat;
+   if(gm.e.heat>opp)add('warn',`${tag}: on the hottest wall (windows/doors) – air blows away from the main heat source.`,gm);}
+  for(const o of gm.e.ops){const q=opGeom(o);if(!q)continue;const oa=(q.cx-gm.e.P.x)*gm.e.dx+(q.cy-gm.e.P.y)*gm.e.dy;
+   if(Math.abs(oa-gm.along)<(o.w+gm.wid)/2){
+    if(u.type==='tower'||(u.type==='window'&&o.kind!=='window'))add('err',`${tag}: blocks a ${o.kind}.`,gm);
+    else if(u.type==='split'&&o.kind==='window')add('info',`${tag}: above a window – keep ≥ 7'-6" mounting height, clear of curtains.`,gm);}}}
+ const valid=geoms.filter(x=>!x.err);
+ for(let i=0;i<valid.length;i++)for(let j=i+1;j<valid.length;j++){const a=valid[i],b=valid[j];
+  if(a.type==='cassette'||b.type==='cassette'){if(Math.hypot(a.cx-b.cx,a.cy-b.cy)<6)add('warn',`Units #${a.idx} & #${b.idx} are closer than 6 ft – airflow interference.`,a);continue;}
+  if(a.e!==b.e)continue;const d=Math.abs(a.along-b.along),need=(a.wid+b.wid)/2;
+  if(d<need){add('err',`Units #${a.idx} & #${b.idx} overlap on the same wall.`,a);b.st='err';}
+  else if(d<need+2){add('warn',`Units #${a.idx} & #${b.idx} are too close (keep ≥ 2 ft between units).`,a);if(b.st!=='err')b.st='warn';}}
+ const installed=valid.reduce((s,x)=>s+x.u.cap,0),ratio=installed/Math.max(res.tr,0.01),pct=Math.round((ratio-1)*100);
+ if(ratio<0.9)add('err',`Undersized: installed ${installed.toFixed(2)} TR vs required ${res.tr.toFixed(2)} TR (short by ${(res.tr-installed).toFixed(2)} TR).`);
+ else if(ratio<1)add('warn',`Marginal capacity (${pct}%) – may struggle on peak days.`);
+ else if(ratio<=1.3)add('info',`Capacity OK (+${pct}% margin).`);
+ else if(ratio<=1.6)add('warn',`Oversized (+${pct}%) – may short-cycle and dehumidify poorly.`);
+ else add('err',`Heavily oversized (+${pct}%) – short-cycling, poor humidity control, wasted cost.`);
+ const pts=[],unc=[];let a=1e9,b=1e9,c=-1e9,d=-1e9;r.poly.forEach(v=>{a=Math.min(a,v.x);b=Math.min(b,v.y);c=Math.max(c,v.x);d=Math.max(d,v.y);});
+ const st=Math.max(1,Math.sqrt(r.area)/16);
+ for(let x=a+st/2;x<c;x+=st)for(let y=b+st/2;y<d;y+=st){const p={x,y};if(!pip(p,r.poly))continue;pts.push(p);if(!valid.some(gm=>covers(gm,p)))unc.push(p);}
+ const cov=pts.length?1-unc.length/pts.length:1;
+ if(cov<0.7)add('err',`Poor air distribution: only ${Math.round(cov*100)}% of the floor is within the air throw.`);
+ else if(cov<0.88)add('warn',`Air distribution fair: ${Math.round(cov*100)}% coverage – some zones may stay warm.`);
+ else add('info',`Air distribution good: ${Math.round(cov*100)}% coverage.`);
+ const sug=[],pl=res.place;
+ if(ratio<0.95){const def=res.tr-installed,s=SIZES.find(z=>z>=def-1e-9)||5;
+  sug.push(`Add about ${def.toFixed(2)} TR, e.g. one more ${s} TR unit${pl?` (best wall: ${DIRNAME[pl.auto.e.dir]})`:''}, or change to ${res.n} × ${res.each} TR.`);}
+ if(ratio>1.3)sug.push(`Reduce installed capacity to about ${(res.tr*1.1).toFixed(2)} TR, e.g. ${res.n} × ${res.each} TR.`);
+ if(cov<0.88&&unc.length){let ux=0,uy=0;unc.forEach(p=>{ux+=p.x;uy+=p.y;});const cp={x:ux/unc.length,y:uy/unc.length};
+  let be=null,bd2=1e9;for(const e of res.E){if(e.stub||e.wallId==null||e.Lf<3)continue;const dd=distSeg(cp,e.P,e.Q);if(dd<bd2){bd2=dd;be=e;}}
+  if(be)sug.push(`Uncovered zone near the ${DIRNAME[be.dir]} wall – add or move a unit there, or use a ceiling cassette for even spread.`);}
+ const nErr=issues.filter(i=>i.lvl==='err').length,nWarn=issues.filter(i=>i.lvl==='warn').length;
+ const verdict=nErr?'fail':nWarn?'review':'ok';
+ return{geoms,issues,installed,ratio,cov,uncovered:unc,verdict,sug};}
+
+function recompute(){results=new Map();const g=G();for(const r of rooms)if(r.cond)results.set(r,calcRoom(r,g));draw();renderResults();}
+function afterChange(){detectRooms();recompute();renderProps();}
+
+/* ---- AC unit edit operations ---- */
+function moveUnit(r,u,p){const res=results.get(r);if(!res)return false;
+ let best=null,bd=1e9;for(const e of res.E){if(e.stub||e.wallId==null||e.Lf<1)continue;const d=distSeg(p,e.P,e.Q);if(d<bd){bd=d;best=e;}}
+ if(!best)return false;const w=walls.find(x=>x.id===best.wallId);if(!w)return false;
+ const L=wlen(w),ux=(w.x2-w.x1)/L,uy=(w.y2-w.y1)/L,gs=G().grid;
+ const tP=(best.P.x-w.x1)*ux+(best.P.y-w.y1)*uy,tQ=(best.Q.x-w.x1)*ux+(best.Q.y-w.y1)*uy;
+ let t=Math.round(((p.x-w.x1)*ux+(p.y-w.y1)*uy)/gs)*gs;t=Math.max(Math.min(tP,tQ)+0.05,Math.min(Math.max(tP,tQ)-0.05,t));
+ u.wallId=w.id;u.t=t;return true;}
+function addUnitAt(r,p,type,cap){const u={id:nid++,wallId:null,t:0,type,cap};r.acUnits.push(u);
+ if(!moveUnit(r,u,p)){r.acUnits.pop();return null;}return u;}
+function unitAtEdge(e,f){const w=walls.find(x=>x.id===e.wallId);if(!w)return null;const L=wlen(w),ux=(w.x2-w.x1)/L,uy=(w.y2-w.y1)/L;
+ const px=e.P.x+(e.Q.x-e.P.x)*f,py=e.P.y+(e.Q.y-e.P.y)*f;return{wallId:w.id,t:(px-w.x1)*ux+(py-w.y1)*uy};}
+function applyRecommended(r){const res=results.get(r);if(!res||!res.place)return;const e=res.place.auto.e,type=typeForSize(res.each);
+ const list=[];for(let i=0;i<res.n;i++){const a=unitAtEdge(e,(i+0.5)/res.n);if(a)list.push({id:nid++,...a,type,cap:nearestSize(type,res.each)});}
+ r.acUnits=list;}
+function addBestUnit(r){const res=results.get(r);if(!res||!res.place)return null;
+ const used=new Set((res.an?res.an.geoms:[]).filter(x=>!x.err).map(x=>x.e));
+ const c=res.place.cands.find(c=>c.e.wallId!=null&&!used.has(c.e))||res.place.auto;
+ const a=unitAtEdge(c.e,0.5);if(!a)return null;const type=$('gNewType').value;
+ const u={id:nid++,...a,type,cap:+$('gNewCap').value};r.acUnits.push(u);return u;}
+
+/* ================= DRAWING ================= */
+function resize(){const w=$('wrap');cv.width=w.clientWidth;cv.height=w.clientHeight;draw();}
+function drawGrid(){
+ const step=view.s>=12?1:5,x0=Math.floor(-view.ox/view.s/step)*step,x1=(cv.width-view.ox)/view.s,y0=Math.floor(-view.oy/view.s/step)*step,y1=(cv.height-view.oy)/view.s;
+ ctx.lineWidth=1;
+ for(let x=x0;x<=x1;x+=step){ctx.strokeStyle=Math.round(x)%5===0?'#dde3ea':'#f1f3f6';ctx.beginPath();ctx.moveTo(sx(x)+0.5,0);ctx.lineTo(sx(x)+0.5,cv.height);ctx.stroke();}
+ for(let y=y0;y<=y1;y+=step){ctx.strokeStyle=Math.round(y)%5===0?'#dde3ea':'#f1f3f6';ctx.beginPath();ctx.moveTo(0,sy(y)+0.5);ctx.lineTo(cv.width,sy(y)+0.5);ctx.stroke();}}
+function txt(s,x,y,font,color,align='center',base='middle'){ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline=base;ctx.fillText(s,x,y);}
+function polyPath(poly){ctx.beginPath();poly.forEach((v,i)=>i?ctx.lineTo(sx(v.x),sy(v.y)):ctx.moveTo(sx(v.x),sy(v.y)));ctx.closePath();}
+function draw(){
+ const g=G();ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);drawGrid();
+ for(const r of rooms){polyPath(r.poly);ctx.fillStyle=TYPES[r.type].color;ctx.fill();
+  if(sel&&(sel.obj===r||sel.room===r)){ctx.fillStyle='rgba(23,105,224,0.10)';ctx.fill();}}
+ for(const r of rooms){const res=results.get(r);if(!res)continue;
+  if(res.an){for(const gm of res.an.geoms)if(!gm.err)drawCone(r,gm,false);}
+  else if(res.place)suggestGeoms(r,res,g).forEach(gm=>drawCone(r,gm,true));}
+ for(const w of walls){const isSel=sel&&sel.obj===w;ctx.lineCap='square';ctx.lineWidth=Math.max(2,w.t/12*view.s);
+  ctx.strokeStyle=isSel?'#1769e0':'#2b3a4d';ctx.beginPath();ctx.moveTo(sx(w.x1),sy(w.y1));ctx.lineTo(sx(w.x2),sy(w.y2));ctx.stroke();
+  if(isSel)for(const [x,y] of [[w.x1,w.y1],[w.x2,w.y2]]){ctx.fillStyle='#fff';ctx.strokeStyle='#1769e0';ctx.lineWidth=2;ctx.beginPath();ctx.arc(sx(x),sy(y),5,0,7);ctx.fill();ctx.stroke();}}
+ ctx.lineCap='butt';
+ for(const o of openings)drawOpening(o);
+ for(const r of rooms){const res=results.get(r);if(!res)continue;
+  if(res.an){
+   if(g.cov){ctx.fillStyle='rgba(214,69,69,0.55)';for(const p of res.an.uncovered){ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),Math.max(2,Math.min(4,view.s*0.12)),0,7);ctx.fill();}}
+   for(const gm of res.an.geoms)if(!gm.err)drawUnitBody(gm,false,sel&&sel.obj===gm.u);}
+  else if(res.place)suggestGeoms(r,res,g).forEach(gm=>drawUnitBody(gm,true,false));}
+ if(g.dims)for(const w of walls)drawDim(w);
+ for(const r of rooms){const X=sx(r.label.x),Y=sy(r.label.y),res=results.get(r);
+  txt(r.name,X,Y-14,'bold 13px Segoe UI','#1d2633');txt(`${r.area.toFixed(1)} ft²`,X,Y+1,'11px Segoe UI','#55606f');
+  if(res){if(res.an){const v=res.an.verdict,ic={ok:'✅',review:'⚠',fail:'❌'}[v];
+    txt(`${ic} ${res.an.installed.toFixed(2)} / ${res.tr.toFixed(2)} TR`,X,Y+16,'bold 12px Segoe UI',{ok:'#0a8f5a',review:'#a86507',fail:'#b32d2d'}[v]);}
+   else txt(`${res.tr.toFixed(2)} TR → ${res.n} × ${res.each} TR`,X,Y+16,'bold 12px Segoe UI','#1769e0');}
+  else txt('(no AC)',X,Y+16,'11px Segoe UI','#999');}
+ if(tool==='wall'&&chain&&lastSnap){const p=lastSnap.pt;ctx.setLineDash([6,4]);ctx.strokeStyle='#1769e0';ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(sx(chain.x),sy(chain.y));ctx.lineTo(sx(p.x),sy(p.y));ctx.stroke();ctx.setLineDash([]);
+  const L=Math.hypot(p.x-chain.x,p.y-chain.y),ang=(Math.atan2(-(p.y-chain.y),p.x-chain.x)*180/Math.PI+360)%360;
+  txt(`${fmtFt(L)}  ${ang.toFixed(0)}°`,sx(p.x)+14,sy(p.y)-14,'bold 12px Segoe UI','#1769e0','left');
+  if(typed){const s='⌨ '+typed+' ↵';ctx.font='bold 13px Segoe UI';const tw=ctx.measureText(s).width;
+   ctx.fillStyle='#12243d';ctx.fillRect(sx(p.x)+12,sy(p.y)+6,tw+12,22);txt(s,sx(p.x)+18,sy(p.y)+17,'bold 13px Segoe UI','#fff','left');}}
+ if(drag&&drag.mode==='rect'){const a=drag.a,b=drag.b;ctx.setLineDash([6,4]);ctx.strokeStyle='#1769e0';ctx.lineWidth=2;
+  ctx.strokeRect(sx(Math.min(a.x,b.x)),sy(Math.min(a.y,b.y)),Math.abs(b.x-a.x)*view.s,Math.abs(b.y-a.y)*view.s);ctx.setLineDash([]);
+  txt(`${fmtFt(Math.abs(b.x-a.x))} × ${fmtFt(Math.abs(b.y-a.y))}`,sx((a.x+b.x)/2),sy((a.y+b.y)/2),'bold 12px Segoe UI','#1769e0');}
+ if(lastSnap&&(tool==='wall'||tool==='rect')&&!drag){const p=lastSnap.pt;ctx.strokeStyle=lastSnap.type==='end'?'#e0457b':lastSnap.type==='onwall'?'#e08a17':'#1769e0';
+  ctx.lineWidth=2;if(lastSnap.type==='end')ctx.strokeRect(sx(p.x)-6,sy(p.y)-6,12,12);else{ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),5,0,7);ctx.stroke();}}
+ drawNorth(g);}
+function suggestGeoms(r,res,g){const e=res.place.auto.e,type=typeForSize(res.each),out=[];
+ for(let i=0;i<res.n;i++){const gm=geomFromEdge(r,e,(i+0.5)/res.n,type,res.each,g);gm.st='ok';out.push(gm);}return out;}
+function drawCone(r,gm,suggest){
+ ctx.save();polyPath(r.poly);ctx.clip();
+ ctx.fillStyle=suggest?'rgba(23,105,224,0.07)':ST_FILL[gm.st];
+ const X=sx(gm.cx),Y=sy(gm.cy),R=gm.throw*view.s;ctx.beginPath();
+ if(gm.type==='cassette')ctx.arc(X,Y,R,0,7);
+ else{const a=Math.atan2(gm.my,gm.mx),h=AC_TYPES[gm.type].ang*Math.PI/180;ctx.moveTo(X,Y);ctx.arc(X,Y,R,a-h,a+h);ctx.closePath();}
+ ctx.fill();ctx.restore();}
+function drawUnitBody(gm,suggest,isSel){
+ const col=suggest?'#1769e0':ST_COL[gm.st];let ra=Math.atan2(gm.e.dy,gm.e.dx);if(ra>Math.PI/2+1e-6||ra<-Math.PI/2+1e-6)ra+=Math.PI;
+ const l=Math.max(10,gm.wid*view.s),d=gm.type==='cassette'?l:Math.max(9,({split:0.8,window:1.6,tower:1.2,ducted:0.6})[gm.type]*view.s);
+ ctx.save();ctx.translate(sx(gm.cx),sy(gm.cy));ctx.rotate(ra);
+ if(suggest){ctx.setLineDash([4,3]);ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.fillStyle='rgba(255,255,255,0.9)';ctx.fillRect(-l/2,-d/2,l,d);ctx.strokeRect(-l/2,-d/2,l,d);ctx.setLineDash([]);
+  txt('AC?',0,0,`bold ${Math.max(8,Math.min(11,d*0.7))}px Segoe UI`,col);}
+ else{ctx.fillStyle=col;ctx.fillRect(-l/2,-d/2,l,d);
+  if(gm.type==='cassette'){ctx.strokeStyle='rgba(255,255,255,0.7)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-l/2,-d/2);ctx.lineTo(l/2,d/2);ctx.moveTo(l/2,-d/2);ctx.lineTo(-l/2,d/2);ctx.stroke();}
+  if(isSel){ctx.strokeStyle='#1769e0';ctx.lineWidth=3;ctx.strokeRect(-l/2-3,-d/2-3,l+6,d+6);}
+  txt(`${gm.cap}`,0,0,`bold ${Math.max(8,Math.min(11,d*0.75))}px Segoe UI`,'#fff');}
+ ctx.restore();
+ if(!suggest)txt(`#${gm.idx}`,sx(gm.cx+gm.mx*(gm.type==='cassette'?gm.wid:1.5)),sy(gm.cy+gm.my*(gm.type==='cassette'?gm.wid:1.5)),'bold 10px Segoe UI',col);}
+function drawOpening(o){
+ const q=opGeom(o);if(!q)return;const wp=Math.max(2,q.w.t/12*view.s),hw=o.w/2*view.s,isSel=sel&&sel.obj===o;
+ ctx.save();ctx.translate(sx(q.cx),sy(q.cy));ctx.rotate(Math.atan2(q.uy,q.ux));
+ ctx.fillStyle='#fff';ctx.fillRect(-hw,-wp/2-1,hw*2,wp+2);ctx.lineWidth=isSel?2.5:1.5;
+ if(o.kind==='window'){ctx.strokeStyle=isSel?'#1769e0':'#2c8be0';ctx.strokeRect(-hw,-wp/2,hw*2,wp);ctx.beginPath();ctx.moveTo(-hw,0);ctx.lineTo(hw,0);ctx.stroke();}
+ else if(o.kind==='door'){ctx.strokeStyle=isSel?'#1769e0':'#9a5b20';if(o.flip)ctx.scale(1,-1);const W=hw*2;
+  ctx.beginPath();ctx.moveTo(-hw,wp/2);ctx.lineTo(-hw,wp/2+W);ctx.stroke();ctx.beginPath();ctx.arc(-hw,wp/2,W,0,Math.PI/2);ctx.stroke();}
+ else{ctx.strokeStyle=isSel?'#1769e0':'#888';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(-hw,-wp/2);ctx.lineTo(hw,-wp/2);ctx.moveTo(-hw,wp/2);ctx.lineTo(hw,wp/2);ctx.stroke();ctx.setLineDash([]);}
+ ctx.restore();}
+function drawDim(w){
+ const L=wlen(w);if(L<0.5)return;let a=Math.atan2(w.y2-w.y1,w.x2-w.x1);if(a>Math.PI/2+1e-6||a<-Math.PI/2+1e-6)a+=Math.PI;
+ const wp=Math.max(2,w.t/12*view.s);ctx.save();ctx.translate(sx((w.x1+w.x2)/2),sy((w.y1+w.y2)/2));ctx.rotate(a);
+ txt(fmtFt(L),0,-wp/2-3,'11px Segoe UI','#b03a2e','center','bottom');ctx.restore();}
+function drawNorth(g){
+ const cx=cv.width-40,cy=40,a=g.north*Math.PI/180,dx=Math.sin(a),dy=-Math.cos(a);
+ ctx.fillStyle='#fff';ctx.strokeStyle='#888';ctx.lineWidth=1;ctx.beginPath();ctx.arc(cx,cy,22,0,7);ctx.fill();ctx.stroke();
+ ctx.strokeStyle='#d64545';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx-dx*14,cy-dy*14);ctx.lineTo(cx+dx*14,cy+dy*14);ctx.stroke();
+ txt('N',cx+dx*31,cy+dy*31,'bold 12px Segoe UI','#d64545');}
+
+/* ================= SNAPPING & HIT TESTS ================= */
+function snapPt(p,from,ex){
+ const tol=10/view.s,gs=G().grid;let best=null,bd=tol;
+ for(const w of walls){if(ex&&ex.has(w))continue;
+  for(const q of [{x:w.x1,y:w.y1},{x:w.x2,y:w.y2}]){const d=Math.hypot(q.x-p.x,q.y-p.y);if(d<bd){bd=d;best=q;}}}
+ if(best)return{pt:{x:best.x,y:best.y},type:'end'};
+ if(from&&!shiftDown){
+  const dx=p.x-from.x,dy=p.y-from.y,ang=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4);
+  const ux=Math.round(Math.cos(ang)*1e9)/1e9,uy=Math.round(Math.sin(ang)*1e9)/1e9;let len=dx*ux+dy*uy;
+  for(const w of walls){if(ex&&ex.has(w))continue;const ex_=w.x2-w.x1,ey=w.y2-w.y1,den=ux*ey-uy*ex_;if(Math.abs(den)<1e-9)continue;
+   const qx=w.x1-from.x,qy=w.y1-from.y,t=(qx*ey-qy*ex_)/den,u=(qx*uy-qy*ux)/den;
+   if(u>=-1e-6&&u<=1+1e-6&&t>0.05&&Math.abs(t-len)<tol)return{pt:{x:from.x+ux*t,y:from.y+uy*t},type:'onwall'};}
+  len=Math.round(len/gs)*gs;return{pt:{x:from.x+ux*len,y:from.y+uy*len},type:'ortho'};}
+ for(const w of walls){if(ex&&ex.has(w))continue;const a={x:w.x1,y:w.y1},b={x:w.x2,y:w.y2};
+  if(distSeg(p,a,b)<tol){const dx=b.x-a.x,dy=b.y-a.y,L2=dx*dx+dy*dy,t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/L2));
+   return{pt:{x:a.x+dx*t,y:a.y+dy*t},type:'onwall'};}}
+ return{pt:{x:Math.round(p.x/gs)*gs,y:Math.round(p.y/gs)*gs},type:'grid'};}
+function hitOpening(p){const tol=8/view.s;return openings.find(o=>{const q=opGeom(o);if(!q)return false;
+ const rx=p.x-q.cx,ry=p.y-q.cy;return Math.abs(rx*q.ux+ry*q.uy)<o.w/2&&Math.abs(rx*q.uy-ry*q.ux)<Math.max(tol,q.w.t/24);});}
+function hitWall(p){const tol=8/view.s;let best=null,bd=1e9;for(const w of walls){const d=distSeg(p,{x:w.x1,y:w.y1},{x:w.x2,y:w.y2});
+ if(d<Math.max(tol,w.t/24)&&d<bd){bd=d;best=w;}}return best;}
+function hitEnd(p){const tol=8/view.s;for(const w of walls)for(const k of [1,2]){const x=w['x'+k],y=w['y'+k];
+ if(Math.hypot(p.x-x,p.y-y)<tol)return{w,k,list:endsAt(x,y)};}return null;}
+function hitUnit(p){for(const [r,res] of results){if(!res.an)continue;
+ for(const gm of res.an.geoms){if(gm.err)continue;if(Math.hypot(p.x-gm.cx,p.y-gm.cy)<Math.max(10/view.s,gm.wid/2+0.3))return{r,u:gm.u};}}return null;}
+
+/* ================= EDIT OPERATIONS ================= */
+function snapshot(){return JSON.stringify({walls,openings,rooms:rooms.map(r=>{const{poly,hes,fi,area,...rest}=r;return rest;}),nid,roomNo});}
+function pushUndo(){undoStack.push(snapshot());if(undoStack.length>150)undoStack.shift();redoStack=[];}
+function restore(s){const d=JSON.parse(s);walls=d.walls||[];openings=d.openings||[];rooms=d.rooms||[];nid=d.nid||1;roomNo=d.roomNo||rooms.length+1;sel=null;chain=null;typed='';afterChange();}
+function undo(){if(!undoStack.length)return;redoStack.push(snapshot());restore(undoStack.pop());}
+function redo(){if(!redoStack.length)return;undoStack.push(snapshot());restore(redoStack.pop());}
+function addWall(a,b){if(Math.hypot(b.x-a.x,b.y-a.y)<0.1)return false;pushUndo();
+ walls.push({id:nid++,x1:a.x,y1:a.y,x2:b.x,y2:b.y,t:G().thick});afterChange();return true;}
+function rectWalls(x,y,w,h){const t=G().thick,mk=(a,b,c,d)=>{const o={id:nid++,x1:a,y1:b,x2:c,y2:d,t};walls.push(o);return o;};
+ return[mk(x,y,x+w,y),mk(x+w,y,x+w,y+h),mk(x,y+h,x+w,y+h),mk(x,y,x,y+h)];}
+function moveEnd(w,k,x,y){const att=endsAt(w['x'+k],w['y'+k],new Set([w]));w['x'+k]=x;w['y'+k]=y;att.forEach(a=>{a.w['x'+a.k]=x;a.w['y'+a.k]=y;});}
+function clampOps(w){const L=wlen(w);openings.filter(o=>o.wallId===w.id).forEach(o=>{o.t=Math.max(Math.min(o.w/2,L/2),Math.min(o.t,L-o.w/2));});}
+function splitWall(w){pushUndo();const L=wlen(w),mx=(w.x1+w.x2)/2,my=(w.y1+w.y2)/2,w2={id:nid++,x1:mx,y1:my,x2:w.x2,y2:w.y2,t:w.t};
+ w.x2=mx;w.y2=my;walls.push(w2);openings.filter(o=>o.wallId===w.id&&o.t>L/2).forEach(o=>{o.wallId=w2.id;o.t-=L/2;});
+ rooms.forEach(r=>r.acUnits.forEach(u=>{if(u.wallId===w.id&&u.t>L/2){u.wallId=w2.id;u.t-=L/2;}}));afterChange();}
+function deleteSel(){if(!sel||sel.type==='room')return;pushUndo();
+ if(sel.type==='wall'){const id=sel.obj.id;walls=walls.filter(w=>w!==sel.obj);openings=openings.filter(o=>o.wallId!==id);}
+ else if(sel.type==='ac'){sel.room.acUnits=sel.room.acUnits.filter(u=>u!==sel.obj);}
+ else openings=openings.filter(o=>o!==sel.obj);sel=null;afterChange();}
+function commitTyped(){
+ const parts=typed.split('@'),len=parseFeet(parts[0]);
+ if(!(len>0)){$('hint').textContent='⚠ Could not read length "'+typed+'". Use e.g. 12\'6", 12.5 or 150"';return;}
+ let dx,dy;
+ if(parts[1]!==undefined&&parts[1].trim()!==''){const a=parseFloat(parts[1])*Math.PI/180;dx=Math.cos(a);dy=-Math.sin(a);}
+ else{const c=lastSnap?lastSnap.pt:{x:chain.x+1,y:chain.y};dx=c.x-chain.x;dy=c.y-chain.y;const m=Math.hypot(dx,dy);if(m<1e-6){dx=1;dy=0;}else{dx/=m;dy/=m;}}
+ const end={x:chain.x+dx*len,y:chain.y+dy*len};typed='';if(addWall(chain,end))chain=end;updateHint();draw();}
+function applyType(r,t){const d=TYPES[t];Object.assign(r,{type:t,cond:d.cond,occ:d.occ,equip:d.equip,light:d.light});}
+
+/* ================= PANELS ================= */
+function sidesOf(o){const out=[];for(const r of rooms)for(const [p,q] of r.hes){const P=graph.V[p],Q=graph.V[q],L=Math.hypot(Q.x-P.x,Q.y-P.y);
+ if(L<0.01)continue;if(openingsOnSeg(P,Q,L,(Q.x-P.x)/L,(Q.y-P.y)/L).includes(o)&&!out.includes(r))out.push(r);}return out;}
+const ICON={err:'❌',warn:'⚠',info:'ℹ',ok:'✅'};
+function renderProps(){
+ const p=$('props');
+ if(!sel){p.innerHTML='<h3>Properties</h3><p class="note">Select a wall, opening, room or AC unit to edit it.<br><br><b>Walls:</b> click to start, click again to end. While drawing, type a length such as <kbd>12\'6"</kbd> and press <kbd>Enter</kbd>. Add <kbd>@45</kbd> for an angle. Hold <kbd>Shift</kbd> for a free angle. Right-click or <kbd>Esc</kbd> ends the chain.<br><br><b>AC units:</b> press <kbd>C</kbd> and click inside a room near any wall to add a unit (type/capacity from the left panel). Add as many as you like on different walls; the setup is then checked.</p>';return;}
+ if(sel.type==='wall'){const w=sel.obj,L=wlen(w),ang=(Math.atan2(-(w.y2-w.y1),w.x2-w.x1)*180/Math.PI+360)%360;
+  p.innerHTML=`<h3>Wall</h3>
+   <label>Length (ft-in, e.g. 12'6")<input id="pLen" value="${fmtFt(L)}"></label>
+   <div class="row"><label>Angle (°)<input id="pAng" type="number" step="1" value="${ang.toFixed(1)}"></label>
+   <label>Thickness (in)<input id="pT" type="number" step="0.5" value="${w.t}"></label></div>
+   <p class="note">Length/angle changes keep the start point fixed. Connected walls follow the moved end.</p>
+   <button class="wide" id="pSplit">✂ Split wall at middle</button><button class="danger" id="pDel">Delete wall</button>`;
+  $('pLen').onchange=e=>{const v=parseFeet(e.target.value);if(!(v>0.1)){renderProps();return;}pushUndo();const L0=wlen(w);
+   moveEnd(w,2,w.x1+(w.x2-w.x1)/L0*v,w.y1+(w.y2-w.y1)/L0*v);clampOps(w);afterChange();};
+  $('pAng').onchange=e=>{const a=(+e.target.value)*Math.PI/180,L0=wlen(w);pushUndo();moveEnd(w,2,w.x1+Math.cos(a)*L0,w.y1-Math.sin(a)*L0);afterChange();};
+  $('pT').onchange=e=>{pushUndo();w.t=Math.max(2,+e.target.value||9);afterChange();};
+  $('pSplit').onclick=()=>splitWall(w);$('pDel').onclick=deleteSel;return;}
+ if(sel.type==='opening'){const o=sel.obj,sides=sidesOf(o);
+  const info=sides.length>=2?`Connects <b>${esc(sides[0].name)}</b> ↔ <b>${esc(sides[1].name)}</b> (auto-detected)`:'';
+  p.innerHTML=`<h3>${o.kind[0].toUpperCase()+o.kind.slice(1)}</h3>
+   <div class="row"><label>Width (ft-in)<input id="pW" value="${fmtFt(o.w)}"></label>
+   <label>Centre from wall start<input id="pOff" value="${fmtFt(o.t)}"></label></div>
+   ${info?`<div class="info">${info}</div>`:`<label>Other side leads to (not drawn)<select id="pLead">${Object.entries(LEADS).map(([k,v])=>`<option value="${k}" ${o.leadsTo===k?'selected':''}>${v}</option>`).join('')}</select></label>`}
+   ${o.kind==='door'?`<label class="chk"><input id="pFlip" type="checkbox" ${o.flip?'checked':''}> Flip swing side</label>`:''}
+   <button class="danger" id="pDel">Delete</button>`;
+  $('pW').onchange=e=>{const v=parseFeet(e.target.value);if(v>0.3){pushUndo();o.w=v;}afterChange();};
+  $('pOff').onchange=e=>{const v=parseFeet(e.target.value);if(v>=0){pushUndo();o.t=v;const q=opGeom(o);if(q)o.t=Math.max(o.w/2,Math.min(q.L-o.w/2,o.t));}afterChange();};
+  if($('pLead'))$('pLead').onchange=e=>{o.leadsTo=e.target.value;recompute();};
+  if($('pFlip'))$('pFlip').onchange=e=>{o.flip=e.target.checked;draw();};
+  $('pDel').onclick=deleteSel;return;}
+ if(sel.type==='ac'){renderUnitProps();return;}
+ const r=sel.obj;let per=0;
+ r.hes.forEach(([a,b])=>per+=Math.hypot(graph.V[b].x-graph.V[a].x,graph.V[b].y-graph.V[a].y));
+ const resR=results.get(r);let acHtml='';
+ if(!resR)acHtml='<h3 style="margin-top:10px">❄ AC setup</h3><p class="note">Tick "Air-conditioned" to plan AC units for this room.</p>';
+ else{
+  const an=resR.an,pl=resR.place;
+  acHtml=`<h3 style="margin-top:10px">❄ AC setup <span class="note">(${an?'your units':'auto suggestion'})</span></h3>
+   <div class="note">Required: <b>${resR.tr.toFixed(2)} TR</b> · recommended ${resR.n} × ${resR.each} TR${pl?' on '+DIRNAME[pl.auto.e.dir]+' wall':''}</div>
+   ${an?r.acUnits.map((u,i)=>{const gm=an.geoms[i];const where=gm.err?gm.err:`${DIRNAME[gm.e.dir]} wall (${gm.e.ext?'ext':'int'}) · ${fmtFt(gm.along)} along`;
+     return `<div class="unit ${gm.st==='info'?'ok':gm.st}" data-i="${i}"><span>${ICON[gm.st==='info'?'ok':gm.st]} <b>#${i+1}</b> · <b>${u.cap} TR</b> ${AC_TYPES[u.type].label}<br><span class="note">${where}</span></span><button data-del="${i}" title="Delete">✕</button></div>`;}).join('')
+     :'<p class="note">No units placed – the dashed blue unit on the plan is the suggestion.</p>'}
+   <div class="btn2"><button id="pAdd">+ Add unit</button><button id="pRec">★ Use recommended</button></div>
+   ${an?'<button class="wide" id="pAutoClr">↺ Clear units (auto mode)</button>':''}
+   <p class="note">Tip: press <kbd>C</kbd> and click near any wall to add a unit there; drag units to move them.</p>`;}
+ p.innerHTML=`<h3>Room</h3>
+  <div class="info">Area <b>${r.area.toFixed(1)} ft²</b> (${(r.area*SQFT).toFixed(1)} m²) · Perimeter ${fmtFt(per)}</div>
+  <label>Name<input id="pName" value="${esc(r.name)}"></label>
+  <label>Type<select id="pType">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${r.type===k?'selected':''}>${v.label}</option>`).join('')}</select></label>
+  <label>Ceiling height (ft) – blank = default<input id="pHt" type="number" step="0.5" value="${r.height}"></label>
+  <div class="row"><label>Occupants<input id="pOcc" type="number" value="${r.occ}"></label>
+  <label>Equipment (W)<input id="pEq" type="number" step="50" value="${r.equip}"></label></div>
+  <label>Lighting (W/ft²)<input id="pLt" type="number" step="0.1" value="${r.light}"></label>
+  <label class="chk"><input id="pCond" type="checkbox" ${r.cond?'checked':''}> Air-conditioned</label>
+  <label class="chk"><input id="pTop" type="checkbox" ${r.top?'checked':''}> Top floor (roof exposed)</label>
+  <label class="chk"><input id="pOK" type="checkbox" ${r.openKitchen?'checked':''}> Open kitchen inside this room</label>
+  <label id="kwWrap" style="display:${r.openKitchen?'block':'none'}">Kitchen appliance load (W)<input id="pKW" type="number" step="100" value="${r.kitchenW}"></label>
+  ${acHtml}<p class="note">Rooms come from enclosed walls – edit or delete walls to change the shape.</p>`;
+ const bind=(id,fn,ev='oninput')=>$(id)[ev]=e=>{fn(e.target);recompute();};
+ bind('pName',t=>r.name=t.value);
+ bind('pType',t=>{applyType(r,t.value);if(/^Room \d+$/.test(r.name)||Object.values(TYPES).some(v=>v.label.split(' /')[0]===r.name))r.name=TYPES[t.value].label.split(' /')[0];renderProps();},'onchange');
+ bind('pHt',t=>r.height=t.value);bind('pOcc',t=>r.occ=+t.value||0);bind('pEq',t=>r.equip=+t.value||0);bind('pLt',t=>r.light=+t.value||0);
+ bind('pCond',t=>{r.cond=t.checked;},'onchange');$('pCond').addEventListener('change',renderProps);
+ bind('pTop',t=>r.top=t.checked,'onchange');
+ bind('pOK',t=>{r.openKitchen=t.checked;$('kwWrap').style.display=t.checked?'block':'none';},'onchange');
+ bind('pKW',t=>r.kitchenW=+t.value||0);
+ document.querySelectorAll('#props .unit').forEach(el=>el.onclick=ev=>{if(ev.target.dataset.del!==undefined)return;
+  sel={type:'ac',obj:r.acUnits[+el.dataset.i],room:r};renderProps();draw();});
+ document.querySelectorAll('#props [data-del]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();pushUndo();r.acUnits.splice(+b.dataset.del,1);recompute();renderProps();});
+ if($('pAdd'))$('pAdd').onclick=()=>{pushUndo();addBestUnit(r);recompute();renderProps();};
+ if($('pRec'))$('pRec').onclick=()=>{pushUndo();applyRecommended(r);recompute();renderProps();};
+ if($('pAutoClr'))$('pAutoClr').onclick=()=>{pushUndo();r.acUnits=[];recompute();renderProps();};}
+function renderUnitProps(){
+ const p=$('props'),u=sel.obj,r=sel.room,res=results.get(r);
+ if(!res){p.innerHTML='<h3>AC unit</h3><p class="note">This room is not air-conditioned.</p><button class="danger" id="pDel">Delete unit</button>';$('pDel').onclick=deleteSel;return;}
+ const idx=r.acUnits.indexOf(u)+1,gm=res.an?res.an.geoms[idx-1]:null,w=walls.find(x=>x.id===u.wallId),L=w?wlen(w):0;
+ const seen=new Set(),opts=res.E.filter(e=>!e.stub&&e.wallId!=null&&!seen.has(e.wallId)&&seen.add(e.wallId));
+ const own=res.an?res.an.issues.filter(i=>i.unit===idx):[];
+ p.innerHTML=`<h3>❄ AC unit #${idx} <span class="note">– ${esc(r.name)}</span></h3>
+  <label>Wall<select id="pUW">${opts.some(e=>e.wallId===u.wallId)?'':'<option value="">(invalid wall – pick one)</option>'}
+   ${opts.map(e=>`<option value="${e.wallId}" ${e.wallId===u.wallId?'selected':''}>${DIRNAME[e.dir]} – ${fmtFt(e.Lf)} · ${e.ext?'external':'internal'}${res.place&&e===res.place.auto.e?' ★':''}</option>`).join('')}</select></label>
+  <div class="row"><label>Type<select id="pUT">${typeOpts(u.type)}</select></label>
+  <label>Capacity<select id="pUC">${capOpts(u.type,u.cap)}</select></label></div>
+  ${w?`<label>Position from wall start (ft-in)<input id="pUP" value="${fmtFt(u.t)}"></label>
+  <input id="pUR" type="range" min="0" max="${L.toFixed(2)}" step="0.25" value="${u.t}" style="width:100%">`:''}
+  ${gm&&!gm.err?`<div class="note">Rated throw ≈ ${fmtFt(gm.throw)}${gm.type==='cassette'?' (radius)':''} · room depth from this wall ${fmtFt(gm.thr)} · unit width ≈ ${fmtFt(gm.wid)}</div>`:''}
+  <div style="margin-top:6px">${own.length?own.map(i=>`<div class="iss ${i.lvl}">${ICON[i.lvl]} ${i.msg.replace(/^Unit #\d+ \([^)]*\): /,'')}</div>`).join(''):'<div class="iss info">✅ No placement issues for this unit.</div>'}</div>
+  <div class="btn2"><button id="pUDup">⧉ Duplicate</button><button id="pURoom">↩ Room</button></div>
+  <button class="danger" id="pDel">Delete unit</button>`;
+ $('pUW').onchange=e=>{if(!e.target.value)return;pushUndo();u.wallId=+e.target.value;const nw=walls.find(x=>x.id===u.wallId);
+  const ed=res.E.find(x=>!x.stub&&x.wallId===u.wallId);const a=ed?unitAtEdge(ed,0.5):null;u.t=a?a.t:wlen(nw)/2;recompute();renderProps();};
+ $('pUT').onchange=e=>{pushUndo();u.type=e.target.value;u.cap=nearestSize(u.type,u.cap);recompute();renderProps();};
+ $('pUC').onchange=e=>{pushUndo();u.cap=+e.target.value;recompute();renderProps();};
+ if($('pUP'))$('pUP').onchange=e=>{const v=parseFeet(e.target.value);if(v>=0){pushUndo();u.t=Math.min(L,v);}recompute();renderProps();};
+ if($('pUR')){$('pUR').onpointerdown=()=>pushUndo();
+  $('pUR').oninput=e=>{u.t=+e.target.value;$('pUP').value=fmtFt(u.t);recompute();};
+  $('pUR').onchange=()=>renderProps();}
+ $('pUDup').onclick=()=>{pushUndo();const c={...u,id:nid++,t:Math.min(L,u.t+widthFt(u.type,u.cap)+2.5)};r.acUnits.push(c);sel={type:'ac',obj:c,room:r};recompute();renderProps();};
+ $('pURoom').onclick=()=>{sel={type:'room',obj:r};renderProps();draw();};
+ $('pDel').onclick=deleteSel;}
+function renderResults(){
+ const el=$('results');
+ if(!walls.length){el.innerHTML='<p class="note">Draw walls to begin, or click ★ Example.</p>';return;}
+ if(!rooms.length){el.innerHTML='<p class="note">No enclosed room yet. Close the walls so they form a loop. Endpoints snap together (pink square).</p>';return;}
+ if(!results.size){el.innerHTML='<p class="note">No air-conditioned rooms. Select a room and tick "Air-conditioned".</p>';return;}
+ let tTR=0,inst=0,rec=0,cnt={ok:0,review:0,fail:0},custom=0;
+ results.forEach(s=>{tTR+=s.tr;rec+=s.n*s.each;if(s.an){custom++;inst+=s.an.installed;cnt[s.an.verdict]++;}else inst+=s.n*s.each;});
+ const L={walls:'Walls (sun)',glass:'Glass conduction',solar:'Solar through glass',doors:'Exterior doors',adjacent:'Adjacent rooms / openings',
+  roof:'Roof',people:'People',lights:'Lighting',equip:'Equipment',kitchen:'Open kitchen',infil:'Infiltration'};
+ let h=`<div class="total"><div>Total required cooling</div><div style="font-size:20px;font-weight:700">${tTR.toFixed(2)} TR</div>
+  <div>${fmt(tTR*W_TR)} W · ${fmt(tTR*12000)} BTU/hr</div>
+  <div>Planned capacity ${inst.toFixed(2)} TR${custom<results.size?' (auto suggestion used where no units placed)':''}</div>
+  ${custom?`<div style="margin-top:4px">Setup check: ✅ ${cnt.ok} correct · ⚠ ${cnt.review} review · ❌ ${cnt.fail} not correct</div>`:''}</div>`;
+ for(const r of rooms){const s=results.get(r);if(!s)continue;const pl=s.place,an=s.an;
+  h+=`<div class="card">`;
+  if(an){const vb={ok:['b-ok','✅ Correct'],review:['b-review','⚠ Review'],fail:['b-fail','❌ Not correct']}[an.verdict];
+   const rc=an.ratio<0.9||an.ratio>1.6?'#d64545':an.ratio<1||an.ratio>1.3?'#d68910':'#0a8f5a',cc=an.cov<0.7?'#d64545':an.cov<0.88?'#d68910':'#0a8f5a';
+   h+=`<h4>${esc(r.name)}<span class="badge ${vb[0]}">${vb[1]}</span></h4>
+    <div>Required <b>${s.tr.toFixed(2)} TR</b> · Installed <b>${an.installed.toFixed(2)} TR</b> (${r.acUnits.length} unit${r.acUnits.length>1?'s':''}: ${r.acUnits.map(u=>u.cap).join(' + ')})</div>
+    <div class="note">Capacity ${Math.round(an.ratio*100)}% of required (ideal 100–130%)</div>
+    <div class="bar"><i style="width:${Math.min(100,an.ratio/1.6*100)}%;background:${rc}"></i></div>
+    <div class="note">Air coverage ${Math.round(an.cov*100)}% of floor (target ≥ 88%)</div>
+    <div class="bar"><i style="width:${Math.round(an.cov*100)}%;background:${cc}"></i></div>
+    ${an.issues.slice().sort((a,b)=>({err:0,warn:1,info:2})[a.lvl]-({err:0,warn:1,info:2})[b.lvl]).map(i=>`<div class="iss ${i.lvl}">${ICON[i.lvl]} ${i.msg}</div>`).join('')}
+    ${an.sug.length?`<div class="sug">💡 <b>Suggested fix:</b><br>${an.sug.join('<br>')}</div>`:''}
+    <div class="note" style="margin-top:5px">Auto recommendation: ${s.n} × ${s.each} TR${pl?' on '+DIRNAME[pl.auto.e.dir]+' wall':''}</div>`;}
+  else{h+=`<h4>${esc(r.name)}<span class="big">${s.tr.toFixed(2)} TR</span></h4>
+    <div>Recommended: <b>${s.n} × ${s.each} TR</b> ${typeForSize(s.each)==='split'?'wall split':AC_TYPES[typeForSize(s.each)].label}</div>
+    ${pl?`<div class="info">📍 <b>Best location (auto):</b> ${pl.desc}</div>${pl.warn.map(w=>`<div class="iss warn">⚠ ${w}</div>`).join('')}`:''}
+    <div class="note">Place your own units (❄ tool or room panel) to check a custom setup.</div>`;}
+  h+=`<div class="note">${r.area.toFixed(0)} ft² · ${s.Hft} ft high · ${fmt(s.sqftPerTR)} ft²/TR · ${fmt(s.total)} W</div>
+   ${s.notes.map(n=>`<div class="note">🍳 ${n}</div>`).join('')}
+   <details><summary>Load breakdown</summary><table>${Object.entries(s.B).filter(([,v])=>v>0.5).map(([k,v])=>`<tr><td>${L[k]}</td><td>${fmt(v)} W</td></tr>`).join('')}
+   <tr><td><b>Total incl. safety</b></td><td><b>${fmt(s.total)} W</b></td></tr></table></details></div>`;}
+ el.innerHTML=h;}
+const HINTS={
+ wall:'Wall: click to start, click to end (chains). Type a length like 12\'6" then Enter. Add @angle, e.g. 10\'@30. Shift = free angle. Right-click / Esc = stop.',
+ rect:'Rect Room: drag to create 4 separate walls. Edit each wall afterwards with Select.',
+ select:'Select: click a wall, opening, AC unit or room. Drag walls, endpoints, openings or AC units. Delete key removes.',
+ pan:'Pan: drag to move the view. Mouse wheel zooms. You can also pan with the middle button or Space+drag.',
+ window:'Window: click on a wall to place a 4\' window. Adjust width and position in Properties.',
+ door:'Door: click on a wall to place a 3\' door. If the other side is not drawn, set "leads to" (e.g. Kitchen).',
+ acwall:'AC unit: click inside a room near a wall to ADD a unit (type/capacity from left panel). Click an existing unit to select it, drag to move it. Add several units on different walls – the setup is checked automatically.',
+ arch:'Open Arch: click on a shared wall, e.g. between Kitchen and Drawing Hall. Kitchen heat is added to the AC room.'};
+function updateHint(){$('hint').textContent=(tool==='wall'&&chain&&typed)?`Typed: ${typed}  → press Enter to place wall, Esc to clear`:HINTS[tool];}
+function setTool(t){tool=t;chain=null;typed='';drag=null;document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('active',b.dataset.tool===t));
+ cv.style.cursor=t==='pan'?'grab':t==='select'?'default':t==='acwall'?'copy':'crosshair';updateHint();draw();}
+
+/* ================= MOUSE ================= */
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mousedown',ev=>{
+ const p=toWorld(ev);shiftDown=ev.shiftKey;
+ if(ev.button===1||tool==='pan'||spaceDown){drag={mode:'pan',sx:ev.clientX,sy:ev.clientY,ox:view.ox,oy:view.oy};ev.preventDefault();return;}
+ if(ev.button===2){chain=null;typed='';updateHint();draw();return;}
+ if(tool==='wall'){const sp=snapPt(p,chain,null);
+  if(!chain){chain=sp.pt;typed='';draw();return;}
+  if(addWall(chain,sp.pt)){chain=(sp.type==='end'||sp.type==='onwall')?null:sp.pt;}
+  updateHint();draw();return;}
+ if(tool==='rect'){const a=snapPt(p,null,null).pt;drag={mode:'rect',a,b:a};return;}
+ if(tool==='select'||tool==='acwall'){const hu=hitUnit(p);
+  if(hu){sel={type:'ac',obj:hu.u,room:hu.r};drag={mode:'ac',u:hu.u,r:hu.r};renderProps();draw();return;}}
+ if(tool==='select'){
+  const o=hitOpening(p);if(o){sel={type:'opening',obj:o};drag={mode:'op',o};renderProps();draw();return;}
+  const he=hitEnd(p);if(he){sel={type:'wall',obj:he.w};const other={x:he.w['x'+(3-he.k)],y:he.w['y'+(3-he.k)]};
+   drag={mode:'end',list:he.list,other,ex:new Set(he.list.map(a=>a.w))};renderProps();draw();return;}
+  const w=hitWall(p);if(w){sel={type:'wall',obj:w};
+   drag={mode:'wall',w,start:p,orig:{x1:w.x1,y1:w.y1,x2:w.x2,y2:w.y2},
+    att:[...endsAt(w.x1,w.y1,new Set([w])),...endsAt(w.x2,w.y2,new Set([w]))].map(a=>({...a,x:a.w['x'+a.k],y:a.w['y'+a.k]}))};renderProps();draw();return;}
+  const r=rooms.slice().reverse().find(r=>pip(p,r.poly));sel=r?{type:'room',obj:r}:null;renderProps();draw();return;}
+ if(tool==='acwall'){
+  const r=rooms.slice().reverse().find(r=>pip(p,r.poly));
+  if(!r){$('hint').textContent='⚠ Click inside a room, close to the wall where you want the AC.';return;}
+  if(!results.get(r)){$('hint').textContent='⚠ This room is not air-conditioned – select it and tick "Air-conditioned".';return;}
+  pushUndo();const u=addUnitAt(r,p,$('gNewType').value,+$('gNewCap').value);
+  if(!u){undoStack.pop();$('hint').textContent='⚠ No suitable wall found for this room.';return;}
+  sel={type:'ac',obj:u,room:r};drag={mode:'ac',u,r,moved:true};recompute();renderProps();return;}
+ const w=hitWall(p);
+ if(!w){$('hint').textContent='⚠ Click on (or very near) a wall to place the opening.';return;}
+ const L=wlen(w),wd=Math.min(DEF_W[tool],Math.max(1,L-0.5));
+ if(L<1.2){$('hint').textContent='⚠ Wall too short for this opening.';return;}
+ let t=((p.x-w.x1)*(w.x2-w.x1)+(p.y-w.y1)*(w.y2-w.y1))/L;t=Math.round(t/G().grid)*G().grid;t=Math.max(wd/2,Math.min(L-wd/2,t));
+ pushUndo();const o={id:nid++,kind:tool,wallId:w.id,t,w:wd,leadsTo:'auto',flip:false};openings.push(o);sel={type:'opening',obj:o};afterChange();});
+cv.addEventListener('mousemove',ev=>{
+ const p=toWorld(ev);shiftDown=ev.shiftKey;
+ if(drag&&drag.mode==='pan'){view.ox=drag.ox+ev.clientX-drag.sx;view.oy=drag.oy+ev.clientY-drag.sy;draw();return;}
+ if(tool==='wall'||tool==='rect'){lastSnap=snapPt(p,tool==='wall'?chain:null,null);if(drag&&drag.mode==='rect')drag.b=lastSnap.pt;draw();return;}
+ if(!drag)return;
+ if(!drag.moved){pushUndo();drag.moved=true;}
+ if(drag.mode==='ac'){moveUnit(drag.r,drag.u,p);recompute();return;}
+ if(drag.mode==='op'){const q=opGeom(drag.o);if(!q)return;let t=(p.x-q.w.x1)*q.ux+(p.y-q.w.y1)*q.uy;
+  t=Math.round(t/G().grid)*G().grid;drag.o.t=Math.max(drag.o.w/2,Math.min(q.L-drag.o.w/2,t));}
+ else if(drag.mode==='end'){const sp=snapPt(p,drag.other,drag.ex).pt;drag.list.forEach(a=>{a.w['x'+a.k]=sp.x;a.w['y'+a.k]=sp.y;});}
+ else if(drag.mode==='wall'){const gs=G().grid,dx=Math.round((p.x-drag.start.x)/gs)*gs,dy=Math.round((p.y-drag.start.y)/gs)*gs,w=drag.w,o=drag.orig;
+  w.x1=o.x1+dx;w.y1=o.y1+dy;w.x2=o.x2+dx;w.y2=o.y2+dy;drag.att.forEach(a=>{a.w['x'+a.k]=a.x+dx;a.w['y'+a.k]=a.y+dy;});}
+ detectRooms();recompute();});
+window.addEventListener('mouseup',()=>{
+ if(!drag)return;const d=drag;drag=null;
+ if(d.mode==='rect'){const x=Math.min(d.a.x,d.b.x),y=Math.min(d.a.y,d.b.y),w=Math.abs(d.b.x-d.a.x),h=Math.abs(d.b.y-d.a.y);
+  if(w>=1&&h>=1){pushUndo();rectWalls(x,y,w,h);afterChange();}else draw();return;}
+ if(d.mode==='pan')return;
+ if(d.mode==='ac'){recompute();renderProps();return;}
+ if(d.moved){if(d.mode==='end')d.list.forEach(a=>clampOps(a.w));afterChange();}});
+cv.addEventListener('wheel',e=>{e.preventDefault();const b=cv.getBoundingClientRect(),mx=e.clientX-b.left,my=e.clientY-b.top;
+ const ns=Math.min(200,Math.max(3,view.s*(e.deltaY<0?1.12:1/1.12)));view.ox=mx-(mx-view.ox)*ns/view.s;view.oy=my-(my-view.oy)*ns/view.s;view.s=ns;draw();},{passive:false});
+
+/* ================= KEYBOARD ================= */
+window.addEventListener('keydown',e=>{
+ if(e.key==='Shift'){shiftDown=true;}
+ if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+ const k=e.key.toLowerCase();
+ if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
+ if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return;}
+ if(tool==='wall'&&chain){
+  if(/^[0-9.'"@\- ]$/.test(e.key)){typed+=e.key;e.preventDefault();updateHint();draw();return;}
+  if(e.key==='Backspace'){typed=typed.slice(0,-1);e.preventDefault();updateHint();draw();return;}
+  if(e.key==='Enter'){e.preventDefault();commitTyped();return;}
+  if(e.key==='Escape'){if(typed)typed='';else chain=null;updateHint();draw();return;}}
+ if(e.code==='Space'){spaceDown=true;cv.style.cursor='grab';e.preventDefault();return;}
+ if(e.key==='Escape'){chain=null;sel=null;renderProps();draw();return;}
+ if(e.key==='Delete'||e.key==='Backspace'){e.preventDefault();deleteSel();return;}
+ if(e.ctrlKey||e.metaKey||e.altKey)return;
+ const map={w:'wall',r:'rect',v:'select',h:'pan',n:'window',d:'door',a:'arch',c:'acwall'};if(map[k])setTool(map[k]);});
+window.addEventListener('keyup',e=>{if(e.key==='Shift')shiftDown=false;if(e.code==='Space'){spaceDown=false;setTool(tool);}});
+
+/* ================= BUTTONS ================= */
+$('gNewType').innerHTML=typeOpts('split');$('gNewCap').innerHTML=capOpts('split',1.5);
+$('gNewType').addEventListener('change',()=>{const t=$('gNewType').value,c=+$('gNewCap').value;$('gNewCap').innerHTML=capOpts(t,nearestSize(t,c));});
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+document.querySelectorAll('aside:first-child input, aside:first-child select').forEach(el=>{if(el.id!=='fileIn'&&el.id!=='gNewType'&&el.id!=='gNewCap')
+ el.addEventListener('input',()=>{recompute();if(sel&&(sel.type==='room'||sel.type==='ac'))renderProps();});});
+$('bUndo').onclick=undo;$('bRedo').onclick=redo;
+function fit(){if(!walls.length)return;let a=1e9,b=1e9,c=-1e9,d=-1e9;
+ walls.forEach(w=>{a=Math.min(a,w.x1,w.x2);b=Math.min(b,w.y1,w.y2);c=Math.max(c,w.x1,w.x2);d=Math.max(d,w.y1,w.y2);});
+ const pad=70,s=Math.min(60,(cv.width-2*pad)/Math.max(c-a,1),(cv.height-2*pad)/Math.max(d-b,1));
+ view.s=s;view.ox=(cv.width-(c-a)*s)/2-a*s;view.oy=(cv.height-(d-b)*s)/2-b*s;draw();}
+$('bFit').onclick=fit;
+$('bClear').onclick=()=>{if(!walls.length||confirm('Clear the whole drawing?')){pushUndo();walls=[];openings=[];rooms=[];sel=null;chain=null;afterChange();}};
+$('bPng').onclick=()=>{const a=document.createElement('a');a.download='ac-floor-plan.png';a.href=cv.toDataURL('image/png');a.click();};
+$('bSave').onclick=()=>{const settings={};document.querySelectorAll('aside:first-child input, aside:first-child select').forEach(el=>{if(el.id&&el.id!=='fileIn')settings[el.id]=el.type==='checkbox'?el.checked:el.value;});
+ const data=JSON.parse(snapshot());data.settings=settings;data.view=view;
+ const a=document.createElement('a');a.download='ac-floor-plan.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));a.click();};
+$('bLoad').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{try{const d=JSON.parse(rd.result);
+ if(d.settings){if(d.settings.gNewType){$('gNewType').value=d.settings.gNewType;$('gNewCap').innerHTML=capOpts(d.settings.gNewType,+d.settings.gNewCap||1.5);}
+  Object.entries(d.settings).forEach(([k,v])=>{const el=$(k);if(el){if(el.type==='checkbox')el.checked=v;else el.value=v;}});}
+ pushUndo();restore(JSON.stringify(d));if(d.view)view=d.view;draw();}catch(err){alert('Invalid project file.');}};rd.readAsText(f);e.target.value='';};
+$('bExample').onclick=()=>{
+ pushUndo();walls=[];openings=[];rooms=[];sel=null;chain=null;
+ const hall=rectWalls(0,0,20,16),kit=rectWalls(20,0,10,10),bed=rectWalls(0,16,13,12),bath=rectWalls(13,16,7,7);
+ const op=(kind,w,t,wd,leadsTo='auto')=>openings.push({id:nid++,kind,wallId:w.id,t,w:wd,leadsTo,flip:false});
+ op('window',hall[3],8,6);op('window',hall[0],10,5);op('arch',hall[1],5,5);op('door',kit[1],5,3,'outdoor');op('window',kit[0],5,3);
+ op('door',hall[2],6,3);op('window',bed[3],6,5);op('window',bed[2],6.5,4);op('door',bath[3],3.5,2.5);
+ detectRooms();
+ const setR=(x,y,name,type,extra={})=>{const r=rooms.find(r=>pip({x,y},r.poly));if(r){applyType(r,type);Object.assign(r,{name},extra);}};
+ setR(10,8,'Drawing Hall','living',{acUnits:[{id:nid++,wallId:hall[3].id,t:3,type:'split',cap:1.5}]});
+ setR(25,5,'Kitchen','kitchen');setR(6,22,'Bedroom','bedroom',{top:true});setR(16,19,'Bath','bath');
+ afterChange();fit();};
+
+window.addEventListener('resize',resize);
+setTool('wall');resize();renderProps();recompute();
+</script>
+</body>
+</html>
